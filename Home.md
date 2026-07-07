@@ -1,20 +1,40 @@
 # PCL 插件开发 Wiki
 
-这里是 PCL 插件开发文档的 Wiki 版，面向公开插件作者。
+这里是 PCL 插件开发文档的 Wiki 版，面向公开插件作者。文档以插件作者的常见路径组织：先跑通最小插件，再补齐包结构、能力声明、宿主 API、扩展点和发布安装流程。
+
+如果你正在查找启动器使用教程、故障排除或个性化配置，请优先阅读 [PCL CE 帮助文档](https://docs.pclc.cc/ce/)。本 Wiki 只覆盖插件开发相关内容。
+
+## 快捷访问
+
+- 第一次写插件：[快速开始](Quick-Start)
+- 准备发布插件：[构建、打包与安装](Build-Pack-Install)
+- 不确定 manifest 怎么写：[Manifest 与能力声明](Manifest-and-Capabilities)
+- 需要注册工具页、设置页或事件：[宿主 API](Host-API)
+- 遇到加载失败或 API 为 null：[常见问题](FAQ)
+
+## 文档分区
+
+| 分区 | 内容 |
+| --- | --- |
+| 入门 | 最小 C# 插件、插件包结构、JS 插件入口 |
+| 契约 | `plugin.json`、能力声明、SDK 版本和兼容范围 |
+| API | 核心提示、配置、事件、UI、CLI、URI Action 等宿主能力 |
+| 扩展点 | 通用扩展点和联机扩展点的注册方式 |
+| 发布维护 | 构建、打包、安装、调试、安全与兼容性建议 |
 
 ## 推荐阅读顺序
 
-1. [快速开始](Quick-Start.md)
-2. [插件包结构](Plugin-Package.md)
-3. [C# DLL 插件](CSharp-Plugins.md)
-4. [JavaScript 插件](JavaScript-Plugins.md)
-5. [Manifest 与能力声明](Manifest-and-Capabilities.md)
-6. [宿主 API](Host-API.md)
-7. [通用扩展点](Extension-Points.md)
-8. [联机扩展点](Lobby-Extensions.md)
-9. [构建、打包与安装](Build-Pack-Install.md)
-10. [调试、安全与兼容性](Debugging-Security-Compatibility.md)
-11. [常见问题](FAQ.md)
+1. [快速开始](Quick-Start)
+2. [插件包结构](Plugin-Package)
+3. [C# DLL 插件](CSharp-Plugins)
+4. [JavaScript 插件](JavaScript-Plugins)
+5. [Manifest 与能力声明](Manifest-and-Capabilities)
+6. [宿主 API](Host-API)
+7. [通用扩展点](Extension-Points)
+8. [联机扩展点](Lobby-Extensions)
+9. [构建、打包与安装](Build-Pack-Install)
+10. [调试、安全与兼容性](Debugging-Security-Compatibility)
+11. [常见问题](FAQ)
 
 ## 两种插件形态
 
@@ -43,3 +63,9 @@ C# 插件引用 NuGet.org 上的 SDK 包：
 - 插件只能使用自己在 manifest 中声明过的能力。
 - 所有注册项都应在卸载时释放；JS facade 注册项会由宿主自动跟踪，手动注册的对象仍应注意释放。
 - 公开插件应依赖 SDK 包，不要直接引用启动器内部项目。
+
+## 相关文档
+
+- [PCL CE 帮助文档](https://docs.pclc.cc/ce/)：启动器使用、功能说明、个性化、故障排除和贡献说明。
+- [PCL2-Nex 仓库](https://github.com/PCL-Nex-Developer/PCL2-Nex)：启动器源码、Issue 与 Release。
+- [SDK NuGet 包](https://www.nuget.org/packages/PlainCraftLauncher.Plugin.Abstractions/)：公开插件 SDK 包。

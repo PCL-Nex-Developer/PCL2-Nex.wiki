@@ -105,7 +105,7 @@ SDK 当前内置：
 | `PluginExtensionPoints.LobbyTunnelProvider` | `pcl:lobby:tunnel-provider` | `ILobbyTunnelProvider` |
 | `PluginExtensionPoints.LobbyService` | `pcl:lobby:service` | `ILobbyService` |
 
-联机相关扩展点详见 [联机扩展点](Lobby-Extensions.md)。
+联机相关扩展点详见 [联机扩展点](Lobby-Extensions)。
 
 ## 何时新增 SDK 强类型接口
 

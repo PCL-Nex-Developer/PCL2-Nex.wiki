@@ -94,6 +94,6 @@ PCL/Plugins/com.example.hello/
 
 ## 下一步
 
-- 需要注册工具页或设置页：阅读 [宿主 API](Host-API.md)。
-- 需要 JS 插件：阅读 [JavaScript 插件](JavaScript-Plugins.md)。
-- 需要联机/隧道能力：阅读 [联机扩展点](Lobby-Extensions.md)。
+- 需要注册工具页或设置页：阅读 [宿主 API](Host-API)。
+- 需要 JS 插件：阅读 [JavaScript 插件](JavaScript-Plugins)。
+- 需要联机/隧道 能力：阅读 [联机扩展点](Lobby-Extensions)。

@@ -2,6 +2,13 @@
 
 本页说明如何构建插件、组织发布包并安装到 PCL。
 
+## 准备工作
+
+- 使用 .NET 8 SDK 构建 C# 插件。
+- 插件项目应引用 `PlainCraftLauncher.Plugin.Abstractions`，并设置 `ExcludeAssets="runtime"`。
+- 发布前确认 `plugin.json` 中的 `id`、`version`、`entry`、`type`、`minApiVersion` 和 `capabilities` 与实际代码一致。
+- 如果插件提供 UI 页面，建议在开发版或单独测试目录中验证，不要直接覆盖日常使用环境。
+
 ## 构建 C# 插件
 
 在插件项目目录运行：
@@ -58,6 +65,23 @@ com.example.myplugin.zip
 PCL/Plugins/com.example.myplugin/
 ```
 
+发布包根目录应直接包含 `plugin.json`，不要再套一层无意义的外层目录。用户解压后能看到类似下面的结构即可：
+
+```text
+plugin.json
+MyPlugin.dll
+DependencyA.dll
+Resources/
+```
+
+如果插件需要说明文件、许可证或更新日志，可以同时放入：
+
+```text
+README.md
+LICENSE.txt
+CHANGELOG.md
+```
+
 ## 不要包含 SDK DLL
 
 C# 插件发布包不应包含：
@@ -89,6 +113,19 @@ PCL/Plugins/com.example.hello/
 
 安装后重启 PCL。
 
+不同启动器版本或便携配置可能使用不同数据目录。找不到插件目录时，可以先在启动器设置或日志中确认当前数据目录，再在该目录下创建 `Plugins` 文件夹。
+
+## 安装后检查
+
+安装或更新插件后建议检查：
+
+- 插件目录中存在 `plugin.json`。
+- `entry` 指向的 DLL 或 JS 文件真实存在。
+- C# 插件目录中没有 `PCL.Plugin.Abstractions.dll`。
+- `minApiVersion` 没有高于当前启动器提供的插件 API 版本。
+- 需要 UI、CLI、URI 或扩展点能力时，`capabilities` 已声明对应能力。
+- 启动器日志中没有插件加载异常。
+
 ## 本地开发建议
 
 开发时可以用脚本把构建输出复制到插件目录：
@@ -108,3 +145,12 @@ Copy-Item .\bin\Release\net8.0-windows\HelloPlugin.dll $pluginDir -Force
 - 修改 SDK 能力需求时同步提高 `minApiVersion`。
 - 发布包中附带 changelog。
 - 对破坏性变更提高主版本。
+
+## 发布检查清单
+
+- Release 附件只上传最终 zip，不上传中间构建目录。
+- zip 内没有 `bin/`、`obj/`、`.pdb` 等开发产物，除非你明确希望提供符号文件。
+- 依赖 DLL 只包含插件运行必须的第三方依赖。
+- README 写清楚安装位置、最低启动器版本、最低 API 版本和主要能力。
+- 更新说明列出新增、修复、破坏性变更和已知问题。
+- 如果插件需要网络、文件系统或外部进程，说明用途和关闭方式。

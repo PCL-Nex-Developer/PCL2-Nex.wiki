@@ -204,7 +204,7 @@ var registration = uriActions.RegisterAction(new UriActionDescriptor
 
 ## Extensions
 
-`Host.Extensions` 是通用扩展点 API，需要 `RegisterExtension`。详见 [通用扩展点](Extension-Points.md)。
+`Host.Extensions` 是通用扩展点 API，需要 `RegisterExtension`。详见 [通用扩展点](Extension-Points)。
 
 ## Optional Service
 
