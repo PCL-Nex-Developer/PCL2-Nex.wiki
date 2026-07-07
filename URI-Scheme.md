@@ -122,6 +122,26 @@ pcl://install-plugin?file=C%3A%5CPlugins%5Cexample.pclx
 
 插件来源可以是本地 `.pclx` / `.zip` 文件、远程 `.pclx` / `.zip` 包，或远程插件 manifest。安装前启动器会展示确认提示。
 
+### 添加插件源
+
+动作名：`add-plugin-source`、`add-plugin-repo`、`add-plugin-repository`、`plugin-source`
+
+```text
+pcl://add-plugin-source?url=https%3A%2F%2Fexample.com%2Findex.json&name=Example+Source
+pcl://add-plugin-source/https%3A%2F%2Fexample.com%2Fregistry.json?name=Example+Source
+```
+
+支持参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `url` / `source` / `repo` / `repository` / `index` / `registry` | 插件市场索引 URL，通常指向 `index.json` 或 `registry.json` |
+| `name` / `title` / `repoName` | 插件源显示名称，可选 |
+
+该动作会把第三方插件市场索引添加到“插件源管理”中。出于安全考虑，启动器会先显示确认弹窗，用户确认后才会信任并启用该插件源。
+
+如果只是安装某个插件，不需要先添加插件源，可以直接使用 `install-plugin` 指向该插件的 manifest 或 `.pclx` / `.zip` 包。
+
 ## 插件自定义 URI 动作
 
 插件可以注册自己的 URI 动作。插件必须在 `plugin.json` 中声明 `RegisterUriAction` 能力，否则 `context.Host.UriActions` 会返回 `null`。
