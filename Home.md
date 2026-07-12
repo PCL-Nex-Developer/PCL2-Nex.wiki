@@ -62,10 +62,10 @@ PCL 当前支持两类插件：
 C# 插件引用 NuGet.org 上的 SDK 包：
 
 ```xml
-<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
+<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.2.1" ExcludeAssets="runtime" />
 ```
 
-包地址：<https://www.nuget.org/packages/PlainCraftLauncher.Plugin.Abstractions/1.1.0>
+包地址：<https://www.nuget.org/packages/PlainCraftLauncher.Plugin.Abstractions/>
 
 注意：NuGet 包 ID 是 `PlainCraftLauncher.Plugin.Abstractions`，但它提供的程序集和命名空间仍是 `PCL.Plugin.Abstractions`。
 
@@ -74,6 +74,7 @@ C# 插件引用 NuGet.org 上的 SDK 包：
 - 插件包必须包含 `plugin.json`。
 - DLL 插件入口类实现 `IPclPlugin`，通常也标记 `[Plugin(...)]`。
 - JS 插件入口脚本实现全局 `load(ctx)`，可选实现 `unload()`。
+- C# 插件使用 `runtime: "dotnet"` 与 `entryAssembly`；JS 插件使用 `runtime: "javascript-v8"` 与 `entryScript`。
 - 插件只能使用自己在 manifest 中声明过的能力。
 - 所有注册项都应在卸载时释放；JS facade 注册项会由宿主自动跟踪，手动注册的对象仍应注意释放。
 - 公开插件应依赖 SDK 包，不要直接引用启动器内部项目。

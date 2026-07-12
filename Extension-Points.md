@@ -1,26 +1,8 @@
 # 通用扩展点
 
-通用扩展点用于让插件向宿主或其他功能贡献对象。它适合那些不应该变成 `IPluginHost` 顶层专用属性的能力。
+通用扩展点用于让插件向宿主或其他插件贡献对象。它适合那些还不需要变成 `IPluginHost` 顶层专用属性的能力。
 
-例如联机隧道提供者、联机服务、下载源、第三方面板提供者，都可以作为扩展点贡献。
-
-## 为什么使用扩展点
-
-如果每个插件能力都在 `IPluginHost` 上新增一个属性，SDK 会很快变成大量专用接口的集合：
-
-```csharp
-Host.LobbyTunnels
-Host.SomeOtherFeature
-Host.AnotherPluginOnlyApi
-```
-
-通用扩展点改成按名称注册贡献对象：
-
-```csharp
-Host.Extensions.Register(new PluginExtensionDescriptor<TContribution> { ... });
-```
-
-这样宿主只需要维护一套注册机制，具体扩展点由常量和贡献类型约定。
+当前 SDK 提供的是通用注册机制：贡献对象的类型、元数据键和调用约定由具体扩展点自行约定。源码中没有预置 `PluginExtensionPoints` 常量或联机专用接口。
 
 ## 需要的能力
 
@@ -36,7 +18,7 @@ C# Attribute 声明：
 Capabilities = PluginCapabilities.RegisterExtension
 ```
 
-未声明时，`context.Host.Extensions` 不可用。
+未声明时，`context.Host.Extensions` 为 `null`。
 
 ## 注册贡献项
 
@@ -80,13 +62,14 @@ public override Task UnloadAsync(CancellationToken cancellationToken = default)
 | `Metadata` | 可选元数据 |
 | `Contribution` | 实际贡献对象 |
 
+宿主注册表会按 `ExtensionPoint` 区分条目。同一插件、同一扩展点、同一 `Id` 的新贡献会替换旧贡献。
+
 ## 命名建议
 
-PCL 内置扩展点使用 `pcl:` 前缀：
+PCL 内置扩展点建议使用 `pcl:` 前缀：
 
 ```text
-pcl:lobby:tunnel-provider
-pcl:lobby:service
+pcl:feature:name
 ```
 
 第三方扩展点建议使用反向域名或明确前缀：
@@ -96,16 +79,19 @@ com.example:backup-provider
 net.example.launcher:custom-source
 ```
 
-## 内置扩展点
+贡献接口应放在调用方和贡献方都能引用的共享契约包中。不要让一个公开插件为了扩展点直接引用启动器内部项目。
 
-SDK 当前内置：
+## 读取扩展点
 
-| 常量 | 值 | 贡献类型 |
-| --- | --- | --- |
-| `PluginExtensionPoints.LobbyTunnelProvider` | `pcl:lobby:tunnel-provider` | `ILobbyTunnelProvider` |
-| `PluginExtensionPoints.LobbyService` | `pcl:lobby:service` | `ILobbyService` |
+公开 SDK 当前只暴露插件侧注册 API。宿主内部会通过 `PluginExtensionRegistry` 按扩展点读取贡献项，并按 `Order`、插件 ID、贡献 ID 排序。
 
-联机相关扩展点详见 [联机扩展点](Lobby-Extensions)。
+如果你在设计新的扩展点，至少要先定义：
+
+- 扩展点名称。
+- 贡献对象接口或基类。
+- `Metadata` 中可用键。
+- 贡献对象的生命周期和线程模型。
+- 异常处理和超时策略。
 
 ## 何时新增 SDK 强类型接口
 
@@ -116,4 +102,4 @@ SDK 当前内置：
 - 参数、生命周期和错误语义已经稳定。
 - 不再只是某个插件的一次性需求。
 
-在此之前，优先使用 `IPluginExtensionApi`。
+在此之前，优先使用 `IPluginExtensionApi` 和明确的扩展点约定。

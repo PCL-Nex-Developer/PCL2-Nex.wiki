@@ -1,160 +1,52 @@
 # 联机扩展点
 
-联机功能通过通用扩展点暴露。插件不再使用专用的 `Host.LobbyTunnels`，而是通过 `Host.Extensions` 注册联机贡献。
+当前 `PCL.Plugin.Abstractions` `1.2.1` 尚未定义联机专用的公开 SDK 契约。源码中没有 `ILobbyTunnelProvider`、`ILobbyService`、`PluginExtensionPoints.LobbyTunnelProvider` 或 `RegisterLobbyTunnelProvider` 这类类型。
 
-## 需要的能力
+因此，本页只说明现阶段如何为联机场景预留通用扩展点；具体联机 provider 接口需要在 SDK 中新增并由宿主接入后，才能作为稳定插件 API 使用。
 
-manifest：
+## 当前可用基础
+
+插件可以声明 `RegisterExtension`，通过 [通用扩展点](Extension-Points) 注册自定义贡献对象：
 
 ```json
 "capabilities": ["RegisterExtension"]
 ```
 
-C# Attribute：
-
-```csharp
-Capabilities = PluginCapabilities.RegisterExtension
-```
-
-## 内置联机扩展点
-
-| 扩展点 | 常量 | 贡献类型 |
-| --- | --- | --- |
-| 联机隧道提供者 | `PluginExtensionPoints.LobbyTunnelProvider` | `ILobbyTunnelProvider` |
-| 联机功能服务 | `PluginExtensionPoints.LobbyService` | `ILobbyService` |
-
-通常第三方网络实现只需要注册 `ILobbyTunnelProvider`。如果插件要替换整套联机页面背后的服务逻辑，才需要实现 `ILobbyService`。
-
-## 注册隧道提供者
-
-SDK 提供便捷扩展方法：
-
 ```csharp
 var extensions = context.Host.Extensions
     ?? throw new InvalidOperationException("Extension API is unavailable.");
 
-_providerRegistration = extensions.RegisterLobbyTunnelProvider(new MyTunnelProvider());
-```
-
-完整示例：
-
-```csharp
-public sealed class MyLobbyPlugin : PclPluginBase
+_registration = extensions.Register(new PluginExtensionDescriptor<IMyLobbyProvider>
 {
-    private IDisposable? _providerRegistration;
-
-    public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
-    {
-        var extensions = context.Host.Extensions
-            ?? throw new InvalidOperationException("Extension API is unavailable.");
-
-        _providerRegistration = extensions.RegisterLobbyTunnelProvider(new MyTunnelProvider());
-        return Task.CompletedTask;
-    }
-
-    public override Task UnloadAsync(CancellationToken cancellationToken = default)
-    {
-        _providerRegistration?.Dispose();
-        _providerRegistration = null;
-        return Task.CompletedTask;
-    }
-}
+    ExtensionPoint = "com.example:lobby-provider",
+    Id = "default",
+    DisplayName = "Example Lobby Provider",
+    Order = 100,
+    Contribution = new MyLobbyProvider()
+});
 ```
 
-## ILobbyTunnelProvider
+这种写法只能在“贡献方”和“消费方”已经约定同一个 `ExtensionPoint`、同一个贡献接口时工作。当前宿主联机功能不会自动识别上面的示例扩展点。
 
-```csharp
-public interface ILobbyTunnelProvider
-{
-    string Id { get; }
-    string DisplayName { get; }
-    string Version { get; }
-    bool IsAvailable { get; }
-    string? UnavailableReason { get; }
-    Task<ILobbyTunnelSession> CreateSessionAsync(
-        LobbyTunnelSessionOptions options,
-        CancellationToken cancellationToken = default);
-}
-```
+## 稳定联机扩展点需要补齐什么
 
-字段建议：
+若要把联机能力做成正式插件扩展点，至少需要在 SDK 和宿主中补齐：
 
-| 成员 | 说明 |
-| --- | --- |
-| `Id` | 稳定 ID，例如 `easytier` |
-| `DisplayName` | 展示名，例如 `EasyTier` |
-| `Version` | 提供者版本或底层组件版本 |
-| `IsAvailable` | 当前是否可创建会话 |
-| `UnavailableReason` | 不可用原因，用于日志或 UI |
-| `CreateSessionAsync` | 创建并启动隧道会话 |
+- 扩展点常量，例如 `pcl:lobby:tunnel-provider`。
+- 贡献接口，例如隧道 provider、会话对象、会话参数和错误模型。
+- 宿主读取扩展点贡献并接入联机页面或后台服务的实现。
+- 生命周期规则，包括创建、取消、释放和异常处理。
+- 安全说明，包括网络连接、外部进程、临时文件和用户确认。
 
-## LobbyTunnelSessionOptions
+在这些契约进入 `PCL.Plugin.Abstractions` 前，不建议公开发布依赖联机专用接口的插件文档或示例。
 
-创建会话时宿主传入：
+## 临时约定建议
 
-| 字段 | 说明 |
-| --- | --- |
-| `LobbyCode` | 联机码 |
-| `NetworkName` | 网络名称 |
-| `NetworkSecret` | 网络密钥 |
-| `MachineId` | 当前机器 ID |
-| `PlayerName` | 玩家名 |
-| `IsHost` | 是否为房主 |
-| `MinecraftPort` | Minecraft 本地端口 |
-| `ScaffoldingPort` | 宿主辅助端口 |
-| `RelayServers` | 中继服务器列表 |
-| `PreferredProtocol` | 首选协议，常见值 `tcp` / `udp` |
-| `TryPunchSymmetricNat` | 是否尝试对称 NAT 打洞 |
-| `EnableIPv6` | 是否启用 IPv6 |
-| `UseLatencyFirstMode` | 是否优先低延迟 |
-| `EnableDebugOutput` | 是否启用调试输出 |
+如果只是多个自有插件之间临时协作，可以使用通用扩展点，但应把接口定义放在独立共享包中，并在 README 中清楚说明：
 
-## ILobbyTunnelSession
+- 这是插件间私有约定，不是 PCL Nex 稳定 SDK。
+- 需要哪些插件同时安装。
+- 贡献对象在哪个线程调用。
+- 失败、取消和释放时如何处理。
 
-```csharp
-public interface ILobbyTunnelSession : IAsyncDisposable
-{
-    string LobbyCode { get; }
-    int MinecraftPort { get; }
-    LobbyTunnelPeerInfo? HostPeer { get; }
-    Task<int> AddPortForwardAsync(string targetIp, int targetPort, CancellationToken cancellationToken = default);
-}
-```
-
-会话对象负责：
-
-- 管理底层隧道进程或连接。
-- 暴露联机码和端口信息。
-- 为加入方添加本地端口转发。
-- 在 `DisposeAsync` 中关闭连接、停止进程、释放临时文件。
-
-## 注册联机服务
-
-`ILobbyService` 是更高层的完整联机服务接口。它驱动宿主联机页面的数据、状态和操作。
-
-```csharp
-_serviceRegistration = extensions.RegisterLobbyService(
-    new MyLobbyService(),
-    id: "default",
-    displayName: "My Lobby Service");
-```
-
-`ILobbyService` 涉及：
-
-- 房间发现。
-- 创建/加入/离开联机。
-- 玩家列表和世界列表。
-- 账号登录状态。
-- 公告和中继服务器。
-- 设置同步。
-- 服务状态事件。
-
-如果只是接入新的网络隧道，一般不要实现完整 `ILobbyService`，实现 `ILobbyTunnelProvider` 即可。
-
-## 错误处理建议
-
-- `IsAvailable=false` 时给出清晰的 `UnavailableReason`。
-- `CreateSessionAsync` 失败应抛出带上下文的异常，宿主会记录。
-- 底层进程启动后，应在取消或异常时清理残留进程。
-- `DisposeAsync` 应尽量容忍重复调用。
-- 不要在隧道 provider 中直接操作宿主 UI。
+公开生态中的联机 provider 应等待 SDK 提供稳定契约后再发布。

@@ -79,7 +79,9 @@ manifest 没声明：
 - 入口类型是否 public。
 - 是否存在公共无参构造函数。
 - 插件包是否误带了 `PCL.Plugin.Abstractions.dll`。
-- `plugin.json` 的 `entry` 是否指向正确 DLL。
+- `plugin.json` 的 `runtime` 是否为 `dotnet`。
+- `plugin.json` 的 `entryAssembly` 是否指向正确 DLL。
+- C# 入口类上的 `[Plugin]` 是否与 `plugin.json` 中的身份和能力保持一致。
 
 ### NuGet 包能安装但编译报框架不兼容
 

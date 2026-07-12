@@ -5,13 +5,12 @@
 ```csharp
 public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
 {
-    var host = context.Host;
-    host.Core.Hint("Loaded");
+    context.Host.Core.Hint("Loaded");
     return Task.CompletedTask;
 }
 ```
 
-`IPluginHost` 是能力门面。部分属性只有声明对应 capability 后才可用。
+`IPluginHost` 是能力门面。`Core`、`Config`、`Events` 对所有插件可用；其他属性只有声明对应 capability 且宿主桥接就绪时才会返回非 null。
 
 ## Core
 
@@ -45,7 +44,7 @@ logger.Error("error", exception);
 
 ## Config
 
-`Host.Config` 所有插件都可用。配置键自动归属当前插件命名空间。
+`Host.Config` 所有插件都可用。当前实现会在插件数据目录下维护 `config.ini`，采用扁平 `key=value` 格式。
 
 ```csharp
 var enabled = context.Host.Config.GetBool("enabled", true);
@@ -74,7 +73,7 @@ foreach (var key in context.Host.Config.Keys()) { }
 
 ## Events
 
-`Host.Events` 提供事件总线。插件可订阅标准通道，也可以发布插件间自定义事件。
+`Host.Events` 提供插件事件总线。插件可在指定通道上发布和订阅 `PluginEvent` 派生类型。
 
 ```csharp
 private IDisposable? _subscription;
@@ -100,7 +99,15 @@ public sealed class MyPluginEvent : PluginEvent
 }
 ```
 
-标准通道：
+发布事件：
+
+```csharp
+await context.Host.Events.PublishAsync(
+    "pcl:plugin:example",
+    new MyPluginEvent { Source = context.Manifest.Id, Message = "Hello" });
+```
+
+SDK 定义了标准通道常量：
 
 | 常量 | 值 |
 | --- | --- |
@@ -111,9 +118,11 @@ public sealed class MyPluginEvent : PluginEvent
 | `PluginEventChannels.LanguageChanged` | `pcl:ui:language-changed` |
 | `PluginEventChannels.CustomPrefix` | `pcl:plugin:` |
 
+这些常量用于统一命名。当前宿主版本中，部分标准通道可能尚未由宿主主动发布；插件之间的自定义通道可直接使用。
+
 ## Ui
 
-`Host.Ui` 用于贡献 WPF 面板和页面。需要声明对应 capability。
+`Host.Ui` 用于贡献 WPF 面板和页面。需要声明对应 capability。宿主会在 UI 线程调用面板工厂。
 
 | 方法 | 需要能力 |
 | --- | --- |
@@ -122,7 +131,7 @@ public sealed class MyPluginEvent : PluginEvent
 | `ContributePluginPanel` | `ContributePluginPage` |
 | `ContributeNavigationPage` | `ContributeNavigationPage` |
 | `ContributeAboutLegalLink` | `ContributeAboutLegal` |
-| `InvokeOnUi` / `CheckAccess` | UI 可用时 |
+| `InvokeOnUi` / `CheckAccess` | 任一 UI 能力使 `Host.Ui` 可用 |
 
 工具页面板：
 
@@ -140,17 +149,16 @@ var registration = ui.ContributeToolsPanel(new ToolsPanelDescriptor
 });
 ```
 
-设置页面板：
+插件页面板：
 
 ```csharp
-var registration = ui.ContributeSettingsPanel(new SettingsPanelDescriptor
+var registration = ui.ContributePluginPanel(new PluginPanelDescriptor
 {
-    Id = "my-settings",
-    Title = "My Settings",
-    Group = "Plugins",
-    Icon = "lucide/sliders",
+    Id = "my-page",
+    Title = "My Page",
+    Icon = "lucide/puzzle",
     Order = 100,
-    Factory = () => new CheckBox { Content = "Enabled" }
+    Factory = () => new TextBlock { Text = "Plugin page" }
 });
 ```
 
@@ -162,6 +170,22 @@ if (!ui.CheckAccess())
     ui.InvokeOnUi(() => textBlock.Text = "Updated");
 }
 ```
+
+## Instances
+
+`Host.Instances` 用于读取实例只读信息，需要 `ReadInstanceInfo`。
+
+```csharp
+var instances = context.Host.Instances
+    ?? throw new InvalidOperationException("Instance API is unavailable.");
+
+foreach (var instance in instances.Instances)
+{
+    context.Host.Core.GetLogger("instances").Info($"{instance.Name}: {instance.Version}");
+}
+```
+
+`InstanceInfo` 只包含展示所需的元信息：`Id`、`Name`、`Path`、`Version`、`Loader`、`LoaderVersion`、`IconPath`。公开 SDK 不暴露启动、登录或账户令牌入口。
 
 ## Commands
 
@@ -183,9 +207,11 @@ var registration = commands.RegisterCommand(new CliCommandDescriptor
 });
 ```
 
+当前 SDK 和宿主注册表已提供该契约；具体命令行派发是否已在用户使用的宿主版本接入，请以该版本启动参数处理实现为准。
+
 ## UriActions
 
-`Host.UriActions` 用于注册外部 URI 动作，需要 `RegisterUriAction`。
+`Host.UriActions` 用于注册外部 URI 动作，需要 `RegisterUriAction`。当前宿主已在 `pcl://plugin?...` 路径接入插件动作派发。
 
 ```csharp
 var uriActions = context.Host.UriActions ?? throw new InvalidOperationException("URI API is unavailable.");
@@ -206,12 +232,6 @@ var registration = uriActions.RegisterAction(new UriActionDescriptor
 
 `Host.Extensions` 是通用扩展点 API，需要 `RegisterExtension`。详见 [通用扩展点](Extension-Points)。
 
-## Optional Service
+## API 边界
 
-`Host.GetOptionalService(serviceId)` 用于获取宿主暴露的实验性服务。未知服务返回 `null`。
-
-```csharp
-var service = context.Host.GetOptionalService("some-service-id");
-```
-
-公开插件应优先使用 SDK 中稳定的强类型 API。Optional service 适合宿主与特定插件之间的过渡性功能。
+公开插件 SDK 有意不暴露 Minecraft 启动、账户登录、主题/品牌资产修改等入口。不要通过引用启动器内部项目绕过这些边界；如果确实需要新能力，应先把能力沉淀为稳定 SDK 契约。

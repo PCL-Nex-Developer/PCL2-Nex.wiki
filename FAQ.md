@@ -30,7 +30,7 @@ DLL 插件需要和宿主共享同一个 `IPclPlugin`、`IPluginContext`、`IPlu
 推荐：
 
 ```xml
-<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
+<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.2.1" ExcludeAssets="runtime" />
 ```
 
 ## JavaScript 插件为什么不用引用 SDK？
@@ -107,8 +107,30 @@ C# 插件在 `UnloadAsync` 中完成。JS 插件在 `unload()` 中完成。通�
 
 插件版本是你自己的插件版本。`minApiVersion` 表示插件需要的最低 PCL 插件 SDK API 版本。
 
-例如使用 1.1.0 新增能力时：
+例如当前 SDK 契约版本为 `1.2.1` 时：
 
 ```json
-"minApiVersion": "1.1.0.0"
+"minApiVersion": "1.2.1.0"
 ```
+
+## `plugin.json` 里的入口字段怎么写？
+
+C# DLL 插件使用：
+
+```json
+{
+	"runtime": "dotnet",
+	"entryAssembly": "MyPlugin.dll"
+}
+```
+
+JavaScript 插件使用：
+
+```json
+{
+	"runtime": "javascript-v8",
+	"entryScript": "main.js"
+}
+```
+
+旧文档中出现过的 `type` / `entry` 字段不再作为当前推荐写法。

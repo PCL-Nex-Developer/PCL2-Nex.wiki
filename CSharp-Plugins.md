@@ -1,22 +1,24 @@
 # C# DLL 插件
 
-C# DLL 插件适合长期维护、需要 WPF UI、需要调用 .NET 库或实现复杂逻辑的插件。
+C# DLL 插件适合长期维护、需要 WPF UI、需要调用 .NET 库或实现复杂逻辑的插件。当前公开 SDK 契约位于 `PCL.Plugin.Abstractions`，NuGet 包 ID 为 `PlainCraftLauncher.Plugin.Abstractions`。
 
 ## SDK 包
 
-插件项目引用 NuGet.org 上的 SDK 包：
+插件项目引用 SDK 包：
 
 ```xml
-<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
+<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.2.1" ExcludeAssets="runtime" />
 ```
 
-包页面：<https://www.nuget.org/packages/PlainCraftLauncher.Plugin.Abstractions/1.1.0>
+包地址：<https://www.nuget.org/packages/PlainCraftLauncher.Plugin.Abstractions/>
 
-注意：包 ID 是 `PlainCraftLauncher.Plugin.Abstractions`，但代码中使用的命名空间仍是：
+注意：包 ID 是 `PlainCraftLauncher.Plugin.Abstractions`，代码中使用的命名空间仍是：
 
 ```csharp
 using PCL.Plugin.Abstractions;
 ```
+
+如果 SDK 包尚未发布到 NuGet，可在本地开发时引用源码仓库中的 `PCL.Plugin.Abstractions.csproj`。
 
 ## 项目文件
 
@@ -33,7 +35,7 @@ using PCL.Plugin.Abstractions;
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
+    <PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.2.1" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
 ```
@@ -52,11 +54,15 @@ public interface IPclPlugin
 }
 ```
 
-推荐继承 `PclPluginBase`，它提供默认卸载实现：
+一个插件程序集应有且仅有一个入口类型使用 `[Plugin]` 标注。入口类型必须是 public，并提供公共无参构造函数。
+
+推荐继承 `PclPluginBase`，它会保存 `Context`，并创建以插件名为 category 的 `Log`：
 
 ```csharp
+using System;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Controls;
 using PCL.Plugin.Abstractions;
 
 namespace Example.Tools;
@@ -67,7 +73,7 @@ namespace Example.Tools;
     version: "1.0.0.0",
     Author = "Example",
     Description = "Adds a tool page.",
-    MinApiVersion = "1.1.0.0",
+    MinApiVersion = "1.2.1.0",
     Capabilities = PluginCapabilities.ContributeTools,
     LoadTiming = PluginLoadTiming.WindowCreated)]
 public sealed class ExampleToolsPlugin : PclPluginBase
@@ -76,8 +82,9 @@ public sealed class ExampleToolsPlugin : PclPluginBase
 
     public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
     {
-        var ui = context.Host.Ui ?? throw new InvalidOperationException("UI API is unavailable.");
+        base.LoadAsync(context, cancellationToken);
 
+        var ui = context.Host.Ui ?? throw new InvalidOperationException("UI API is unavailable.");
         _toolsPanel = ui.ContributeToolsPanel(new ToolsPanelDescriptor
         {
             Id = "example-tools",
@@ -85,10 +92,7 @@ public sealed class ExampleToolsPlugin : PclPluginBase
             Group = "Plugins",
             Icon = "lucide/wrench",
             Order = 100,
-            Factory = () => new System.Windows.Controls.TextBlock
-            {
-                Text = "Hello from C# plugin."
-            }
+            Factory = () => new TextBlock { Text = "Hello from C# plugin." }
         });
 
         return Task.CompletedTask;
@@ -103,14 +107,33 @@ public sealed class ExampleToolsPlugin : PclPluginBase
 }
 ```
 
+## `plugin.json` 与 `[Plugin]`
+
+C# 插件包仍需要 `plugin.json`：
+
+```json
+{
+  "id": "com.example.tools",
+  "name": "Example Tools",
+  "version": "1.0.0.0",
+  "author": "Example",
+  "runtime": "dotnet",
+  "entryAssembly": "Example.Tools.dll",
+  "minApiVersion": "1.2.1.0",
+  "capabilities": ["ContributeTools"]
+}
+```
+
+`plugin.json` 用于安装校验、启用列表展示和定位入口 DLL。真正加载 C# 入口时，加载器会扫描 DLL 中带 `[Plugin]` 的 `IPclPlugin` 类型，并使用该 attribute 生成运行时清单。因此两处的 `id`、`name`、`version`、`capabilities` 应保持一致。
+
 ## 生命周期
 
 `LoadAsync`：
 
 - 读取配置。
-- 注册 UI、命令、事件订阅或扩展点贡献。
+- 注册 UI、URI、事件订阅或扩展点贡献。
 - 启动轻量后台任务。
-- 不要长时间阻塞 UI 线程。
+- 不要长时间同步阻塞；加载器最多等待 30 秒。
 
 `UnloadAsync`：
 
@@ -119,7 +142,7 @@ public sealed class ExampleToolsPlugin : PclPluginBase
 - 停止后台任务。
 - 关闭文件句柄、本地进程或网络连接。
 
-即使 `LoadAsync` 失败，宿主也可能调用 `UnloadAsync`，所以卸载逻辑应允许字段为空。
+卸载逻辑应允许字段为空、允许重复调用，也要能处理 `LoadAsync` 只执行了一半就失败的状态。
 
 ## 获取上下文
 
@@ -127,8 +150,8 @@ public sealed class ExampleToolsPlugin : PclPluginBase
 
 | 属性 | 说明 |
 | --- | --- |
-| `Manifest` | 当前插件 manifest |
-| `DataDirectory` | 插件专属数据目录 |
+| `Manifest` | 当前插件运行时清单 |
+| `DataDirectory` | 插件专属数据目录，已创建，可直接读写 |
 | `Host` | 宿主 API 门面 |
 | `HostStopping` | 宿主关闭或插件卸载取消令牌 |
 
@@ -169,7 +192,7 @@ public override Task UnloadAsync(CancellationToken cancellationToken = default)
 ## 不建议做的事
 
 - 不要直接引用启动器内部项目。
-- 不要复制 `PCL.Plugin.Abstractions.dll` 到插件包。
+- 不要把 `PCL.Plugin.Abstractions.dll` 放进插件包。
 - 不要在 `LoadAsync` 中执行长时间同步阻塞。
 - 不要在非 UI 线程直接操作 WPF 控件；使用 `context.Host.Ui.InvokeOnUi(...)`。
-- 不要把插件数据写到启动器程序目录。
+- 不要把插件运行数据写到启动器程序目录或插件安装目录；使用 `context.DataDirectory`。
