@@ -1,227 +1,124 @@
 # URI Scheme
 
-PCL Nex 会在当前用户注册 `pcl://` 和 `pclnex://` URI Scheme，并关联 `.pclx` 插件包文件。外部程序、浏览器链接或本地文件可以通过这些入口唤起启动器并执行受支持的动作。
+PCL Nex 注册 `pcl://` 和 `pclnex://`，并关联 `.pclx` 文件。两个 Scheme 等价。
 
-## 支持范围
+## URI 形式
 
-| 类型 | 示例 | 说明 |
-| --- | --- | --- |
-| URI Scheme | `pcl://launch?instance=1.20.1` | 从浏览器、系统链接或命令行唤起启动器 |
-| 备用 Scheme | `pclnex://actions?type=install-plugin&source=https%3A%2F%2Fexample.com%2Fplugin.pclx` | 与 `pcl://` 等价，便于区分 PCL Nex |
-| 插件包关联 | `example.pclx` | 双击 `.pclx` 文件时进入插件安装流程 |
-
-协议与文件关联在启动器启动时自动注册。若系统关联失效，可在启动器设置中使用“修复 URI 与插件包关联”。
-
-## URI 解析规则
-
-PCL Nex 支持两种写法。
-
-第一种是以 `actions` 作为统一入口：
+统一 actions 入口：
 
 ```text
-pcl://actions?type=<action>&data=<value>
-pcl://actions/<action>/<arg1>/<arg2>
+pcl://actions?type=<action>&key=value
 ```
 
-第二种是直接把动作名作为 host：
+直接动作入口：
 
 ```text
 pcl://<action>?key=value
-pcl://<action>/<arg1>/<arg2>
 ```
 
-查询参数会进行 URL 解码，`+` 会被当作空格。路径参数也会被 URL 解码。
-
-常见参数别名：
-
-| 含义 | 参数名 |
-| --- | --- |
-| 动作名 | `type`、`event`、`action`、`name` |
-| 数据 | `data`、`arg`、`args`、`parameter`、`value` |
+查询和路径参数都会 URL 解码，`+` 作为空格。对外生成 URI 时应编码 `:`, `/`, `\`, 空格、`&`, `#` 和 `?` 等字符。
 
 ## 内置动作
 
-### 启动游戏
+| 动作 | 别名 |
+| --- | --- |
+| 启动游戏 | `launch`、`launch-game`、`play` |
+| 加入服务器 | `launch-server`、`join-server`、`join` |
+| 下载原版 | `download-vanilla`、`download-minecraft`、`install-vanilla`、`install-minecraft` |
+| 安装整合包 | `install-modpack`、`download-modpack`、`modpack` |
+| 安装插件 | `install-plugin`、`plugin-install` |
+| 添加插件源 | `add-plugin-source`、`add-plugin-repo`、`add-plugin-repository`、`plugin-source` |
 
-动作名：`launch`、`launch-game`、`play`
+## 安装插件
+
+本地 PCLX：
 
 ```text
-pcl://launch?instance=1.20.1
-pcl://launch?instance=1.20.1&server=play.example.net
+pcl://install-plugin?file=C%3A%5CPlugins%5Cexample.plugin.pclx
+```
+
+远程包：
+
+```text
+pcl://install-plugin?package=https%3A%2F%2Fexample.com%2Fexample.plugin.pclx
+```
+
+单插件 Manifest：
+
+```text
+pcl://install-plugin?manifest=https%3A%2F%2Fexample.com%2Fmanifest.json
+```
+
+Git 仓库：
+
+```text
+pcl://install-plugin?git=https%3A%2F%2Fgithub.com%2Fexample%2Fexample-plugin.git
 ```
 
 支持参数：
 
 | 参数 | 说明 |
 | --- | --- |
-| `instance` / `version` / `name` | 要启动的实例名称 |
-| `server` / `serverIp` / `ip` / `address` | 进入游戏后连接的服务器地址 |
-| `world` / `worldName` | 进入游戏后打开的世界名称 |
+| `manifest` | HTTP/HTTPS 单插件 Manifest |
+| `package` | 本地或 HTTP/HTTPS `.pclx` / `.zip` 包 |
+| `git` | Git 仓库来源 |
+| `file` / `path` | 本地包路径 |
+| `source` / `url` | 自动判断包、Manifest 或 Git 来源 |
 
-### 启动并加入服务器
+启动器会先准备和校验来源，再显示包含插件名称和来源的安全确认。用户确认后才安装。
 
-动作名：`launch-server`、`join-server`、`join`
+双击 `.pclx` 文件等价于 `install-plugin --file <path>`。
+
+## 添加插件源
+
+JSON 市场来源：
 
 ```text
-pcl://join?instance=1.20.1&server=play.example.net
+pcl://add-plugin-source?json=https%3A%2F%2Fexample.com%2Fplugin-market.json&name=Example+Market
 ```
 
-该动作要求提供 `server` 参数，否则会提示缺少服务器地址。
-
-### 下载原版 Minecraft
-
-动作名：`download-vanilla`、`download-minecraft`、`install-vanilla`、`install-minecraft`
+单插件 Manifest 来源：
 
 ```text
-pcl://download-vanilla?version=1.21.7
-pcl://download-vanilla/1.21.7
+pcl://add-plugin-source?manifest=https%3A%2F%2Fexample.com%2Fmanifest.json&name=Example+Plugin
+```
+
+通用 URL 形式：
+
+```text
+pcl://add-plugin-source?url=https%3A%2F%2Fexample.com%2Fplugin-market.json&kind=json&name=Example+Market
 ```
 
 支持参数：
 
 | 参数 | 说明 |
 | --- | --- |
-| `version` / `id` / `name` | Minecraft 版本号 |
-| `jsonUrl` / `json` / `manifest` | 可选，版本 JSON 地址 |
-| `force` / `overwrite` | 为 `1`、`true` 或 `yes` 时忽略已有下载检查 |
+| `json` | HTTP/HTTPS 或已有本地 JSON 来源文件 |
+| `manifest` | HTTP/HTTPS 单插件 Manifest |
+| `url` / `source` / `repo` / `repository` / `index` / `registry` | 来源地址 |
+| `kind` / `sourceKind` / `type` | `json` 或 `manifest` |
+| `name` / `title` / `repoName` | 用户界面显示名称 |
 
-### 安装整合包
+自定义 Topic 不受支持。`topic=`、`topic:` 和 `topics:` 都会被拒绝，因为 `pclnexplugin` 由客户端内置维护。
 
-动作名：`install-modpack`、`download-modpack`、`modpack`
+官方 NexDeveloper 来源也已经内置，重复添加只会提示无需添加。
 
-```text
-pcl://install-modpack?url=https%3A%2F%2Fexample.com%2Fpack.zip&name=MyPack
-pcl://install-modpack?file=C%3A%5CPacks%5Cpack.zip
-```
-
-支持参数：
-
-| 参数 | 说明 |
-| --- | --- |
-| `file` / `path` | 本地整合包文件路径 |
-| `url` / `source` | 远程整合包下载地址，只支持 HTTP/HTTPS |
-| `name` / `instance` / `instanceName` | 安装后的实例名称 |
-| `logo` | 可选，实例图标 |
-| `resourceId` / `projectId` | 可选，来源资源 ID |
-
-### 安装插件
-
-动作名：`install-plugin`、`plugin-install`
+## 命令行
 
 ```text
-pcl://install-plugin?source=https%3A%2F%2Fexample.com%2Fplugin.pclx
-pcl://install-plugin?source=https%3A%2F%2Fexample.com%2Fmanifest.json
-pcl://install-plugin?file=C%3A%5CPlugins%5Cexample.pclx
+Plain Craft Launcher 2.exe "pcl://install-plugin?manifest=https%3A%2F%2Fexample.com%2Fmanifest.json"
 ```
 
-支持参数：
-
-| 参数 | 说明 |
-| --- | --- |
-| `source` / `url` / `git` / `file` / `path` | 插件来源 |
-
-插件来源可以是本地 `.pclx` / `.zip` 文件、远程 `.pclx` / `.zip` 包，或远程插件 manifest。安装前启动器会展示确认提示。
-
-### 添加插件源
-
-动作名：`add-plugin-source`、`add-plugin-repo`、`add-plugin-repository`、`plugin-source`
+内部等价形式：
 
 ```text
-pcl://add-plugin-source?url=https%3A%2F%2Fexample.com%2Findex.json&name=Example+Source
-pcl://add-plugin-source/https%3A%2F%2Fexample.com%2Fregistry.json?name=Example+Source
-```
-
-支持参数：
-
-| 参数 | 说明 |
-| --- | --- |
-| `url` / `source` / `repo` / `repository` / `index` / `registry` | 插件市场索引 URL，通常指向 `index.json` 或 `registry.json` |
-| `name` / `title` / `repoName` | 插件源显示名称，可选 |
-
-该动作会把第三方插件市场索引添加到“插件源管理”中。出于安全考虑，启动器会先显示确认弹窗，用户确认后才会信任并启用该插件源。
-
-如果只是安装某个插件，不需要先添加插件源，可以直接使用 `install-plugin` 指向该插件的 manifest 或 `.pclx` / `.zip` 包。
-
-## 插件自定义 URI 动作
-
-插件可以注册自己的 URI 动作。插件必须在 `plugin.json` 中声明 `RegisterUriAction` 能力，否则 `context.Host.UriActions` 会返回 `null`。
-
-```json
-{
-  "capabilities": ["RegisterUriAction"]
-}
-```
-
-C# 插件注册示例：
-
-```csharp
-private IDisposable? _uriRegistration;
-
-public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
-{
-    _uriRegistration = context.Host.UriActions?.RegisterAction(new UriActionDescriptor
-    {
-        Name = "open-room",
-        Description = "Open a lobby room from URI.",
-        Usage = "pcl://plugin?plugin=com.example.lobby&action=open-room&room=1234",
-        Handler = uriContext =>
-        {
-            var room = uriContext.GetQueryValue("room");
-            context.Host.Core.Hint($"Open room: {room}", PluginHintType.Info);
-        }
-    });
-
-    return Task.CompletedTask;
-}
-
-public override Task UnloadAsync(CancellationToken cancellationToken = default)
-{
-    _uriRegistration?.Dispose();
-    return Task.CompletedTask;
-}
-```
-
-触发插件动作有两种常用格式：
-
-```text
-pcl://plugin?plugin=com.example.lobby&action=open-room&room=1234
-pcl://plugin/com.example.lobby/open-room/1234
-```
-
-其中：
-
-| 参数 | 说明 |
-| --- | --- |
-| `plugin` / `pluginId` / `id` | 插件 ID |
-| `action` / `name` | 插件注册的动作名 |
-| 其他查询参数 | 会进入 `PluginUriActionContext.Query` |
-| 路径剩余片段 | 会进入 `PluginUriActionContext.Arguments` |
-
-## 命令行等价形式
-
-启动器接收到 URI 参数时，会转换为内部 `uri` 子命令：
-
-```text
-Plain Craft Launcher 2.exe "pcl://launch?instance=1.20.1"
-```
-
-也可以直接使用内部参数形式：
-
-```text
-Plain Craft Launcher 2.exe uri --action install-plugin --file C:\Plugins\example.pclx
-Plain Craft Launcher 2.exe uri --uri "pcl://install-plugin?source=https%3A%2F%2Fexample.com%2Fplugin.pclx"
-```
-
-`.pclx` 文件路径会被识别为插件安装动作：
-
-```text
-Plain Craft Launcher 2.exe C:\Plugins\example.pclx
+Plain Craft Launcher 2.exe uri --action install-plugin --file C:\Plugins\example.plugin.pclx
+Plain Craft Launcher 2.exe uri --uri "pcl://add-plugin-source?json=https%3A%2F%2Fexample.com%2Fplugin-market.json"
 ```
 
 ## 安全建议
 
-- 不要从不可信网页或聊天消息中直接打开安装插件链接。
-- 插件会在启动器内运行代码，安装前应确认来源、作者和发布页。
-- 对外发布 URI 时，所有参数都应 URL 编码，尤其是路径、空格、`&`、`#`、`?` 等字符。
-- 插件自定义动作应只执行可预期、可撤销或需要用户确认的操作。
-- 处理外部 URI 时不要信任参数内容；文件路径、URL、房间号等都应再次校验。
+- 所有安装和添加来源动作都应保留用户确认。
+- 不要在公共网页中隐藏实际 Manifest 或包来源。
+- Manifest 和市场 JSON 仍需使用 HTTPS、SHA-256 和可信开发者判断。
+- URI 只是入口，不会绕过插件兼容性、依赖、路径和哈希校验。

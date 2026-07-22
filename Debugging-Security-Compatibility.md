@@ -1,171 +1,139 @@
 # 调试、安全与兼容性
 
-插件运行在启动器进程内。调试时既要关注插件自身问题，也要避免影响宿主稳定性。
+Mixin 直接修改进程内代码。调试重点是包是否被发现、依赖是否满足、配置是否被读取、目标是否匹配以及 Patch 是否按预期执行。
 
-## C# 插件调试
+## 日志
 
-推荐流程：
+启动器日志位于：
 
-1. 单独构建插件项目。
-2. 复制插件包到 PCL 插件目录。
-3. 启动 PCL。
-4. 在 IDE 中附加到 PCL 进程。
-5. 在插件入口或注册的回调中打断点。
-
-日志：
-
-```csharp
-var logger = context.Host.Core.GetLogger("main");
-logger.Debug("Debug message");
-logger.Info("Plugin loaded");
-logger.Warn("Something looks suspicious");
-logger.Error("Operation failed", exception);
+```text
+<LauncherOutput>/PCL/Log/
 ```
 
-提示：
+成功应用时日志会包含：
 
-```csharp
-context.Host.Core.Hint("Saved", PluginHintType.Success);
-context.Host.Core.Hint("Failed", PluginHintType.Error);
-```
+- 插件 ID 和程序集。
+- Mixin 配置名和 Mixin 类型。
+- 目标类型和目标方法。
+- 操作种类和注入点。
+- Target 描述符和优先级。
+- 多 Mixin 修改同一方法时的应用顺序。
 
-## JS 插件调试
+失败日志应优先检查最内层原因，例如目标类型不存在、重载歧义、注入点匹配数不符、处理器签名不匹配或局部变量捕获失败。
 
-JS 插件没有 Node.js 调试器集成，优先使用日志和 toast：
+## required 与 optional
 
-```javascript
-function load(ctx) {
-  ctx.log("loading");
-  ctx.toast("loaded");
-}
-```
-
-JS 运行时异常会被宿主记录。修改 `main.js` 后通常需要重启 PCL 重新加载插件。
-
-## 常见错误
-
-### `Host.Ui` 为 null
-
-可能原因：
-
-- manifest 没声明 `ContributeTools`、`ContributeSettings` 等 UI 能力。
-- 插件加载时机太早，UI 尚未就绪。
-
-解决：
+Mixin 配置级别：
 
 ```json
-"capabilities": ["ContributeTools"]
+{
+  "required": true
+}
 ```
 
-并使用：
+- `required: true`：配置中未被声明为 Optional 的失败会使插件加载失败；运行时回滚该插件程序集已经应用的 Patch，并禁用插件。
+- `required: false`：配置加载失败只记录警告，继续其他配置和插件。
+
+Mixin 类型级别：
 
 ```csharp
-LoadTiming = PluginLoadTiming.WindowCreated
+[Mixin("Optional.Target", Optional = true)]
+internal static class OptionalMixin
+{
+}
 ```
 
-### `Host.Extensions` 为 null
+Optional Mixin 的失败会被隔离，不阻止同一配置中的其他 Mixin。用于可选第三方集成时，应把可选目标拆成独立 Mixin 类型。
 
-manifest 没声明：
+## 匹配约束
+
+为所有指令级注入设置合理约束：
+
+```csharp
+[Inject("Run", At = MixinAt.Invoke, Target = TargetCall,
+    Require = 1, Expect = 1, Allow = 1)]
+private static void BeforeCall()
+{
+}
+```
+
+- `Require` 防止目标消失后静默失效。
+- `Expect` 防止目标数量变化后修改错误位置。
+- `Allow` 防止目标新增重复调用后应用过多次。
+
+如果目标在不同版本中允许出现 `0` 或 `1` 次，应明确设计 Optional 行为，而不是删除全部约束。
+
+## 常见失败
+
+| 日志现象 | 常见原因 | 处理 |
+| --- | --- | --- |
+| 找不到目标类型 | 名称错误、程序集尚未加载、目标已重命名 | 使用完整类型名；确认依赖和加载顺序 |
+| 多个重载 | 只写了方法名 | 写 `Name(Type...)` 或 `ArgumentTypes` |
+| 只匹配 0 处 | Target、Ordinal、Slice 或 Opcode 不再符合 | 检查实际 IL，缩小但不要猜测定位条件 |
+| 超过 Allow | 新版本新增了相同调用/常量 | 重新选择 Slice 或 Ordinal |
+| CallbackInfo 类型不匹配 | void/返回值类型选择错误 | void 用 `CallbackInfo`，返回值用准确的泛型类型 |
+| Local Capture 失败 | HEAD、索引越界或类型不匹配 | 改注入点；校对本地变量表；选择 FailSoft/FailHard |
+| Shadow 失败 | 成员名、类型或签名变化 | 更新 Shadow；可选成员声明 `Optional=true` |
+| Accessor 创建失败 | 不是接口、缺少 `[Mixin]` 或成员签名不匹配 | 修正接口声明和目标实例 |
+| 前置插件失败 | 未安装、未启用、版本不符或循环依赖 | 修正 `dependencies` 和启用顺序 |
+
+## 安全模式
+
+设置环境变量后启动：
+
+```powershell
+$env:PCL_NEX_SAFE_MODE = '1'
+& '.\Plain Craft Launcher 2.exe'
+```
+
+安全模式跳过全部第三方 PCLX Mixin，用于排查启动失败或 UI 无法进入。它不是单个插件的调试开关，也不会修复损坏的包。
+
+## PCL.Core 兼容性
+
+插件只声明一个版本：构建时引用的 `PCL.Core.dll` BaseVersion。
 
 ```json
-"capabilities": ["RegisterExtension"]
-```
-
-### 插件无法识别入口
-
-检查：
-
-- DLL 中是否有类型实现 `IPclPlugin`。
-- 入口类型是否 public。
-- 是否存在公共无参构造函数。
-- 插件包是否误带了 `PCL.Plugin.Abstractions.dll`。
-- `plugin.json` 的 `runtime` 是否为 `dotnet`。
-- `plugin.json` 的 `entryAssembly` 是否指向正确 DLL。
-- C# 入口类上的 `[Plugin]` 是否与 `plugin.json` 中的身份和能力保持一致。
-
-### NuGet 包能安装但编译报框架不兼容
-
-SDK 包目标框架是 `net8.0-windows`。插件项目也应使用：
-
-```xml
-<TargetFramework>net8.0-windows</TargetFramework>
-<UseWPF>true</UseWPF>
-<EnableWindowsTargeting>true</EnableWindowsTargeting>
-```
-
-普通 `net8.0` 项目不能引用该 WPF/Windows SDK 包。
-
-## 安全边界
-
-DLL 插件不是安全沙箱。它运行在宿主进程内，理论上可以访问当前进程权限下的文件、网络和系统 API。
-
-因此：
-
-- 只安装可信来源 DLL 插件。
-- 插件作者不要读取与插件功能无关的用户数据。
-- 插件不要修改启动器内部文件。
-- 后台任务应支持取消。
-- 网络请求应有超时。
-
-JS 插件受 Jint runtime 限制，但如果通过 `dotnet` facade 加载 .NET DLL 或调用 .NET 类型，也需要同样谨慎。
-
-## 能力声明不是系统权限沙箱
-
-`capabilities` 用于控制宿主主动暴露哪些 API。它不是操作系统级权限隔离。
-
-例如未声明 `ContributeTools` 时不能注册工具页，但 DLL 插件本身仍运行在宿主进程内。因此能力声明用于插件生态约束和宿主 API 管理，不应被理解成完整沙箱。
-
-## 兼容性建议
-
-- 使用 SDK 新能力时提高 `minApiVersion`。
-- 插件发布后保持插件 ID 不变。
-- 对可选 API 做 null 检查。
-- 保存配置时做好默认值兼容。
-- 反序列化旧配置时容忍字段缺失。
-- 插件卸载应允许重复调用或半初始化状态。
-
-## UI 线程
-
-WPF 控件必须在 UI 线程操作。C# 插件使用：
-
-```csharp
-var ui = context.Host.Ui;
-if (ui is not null)
 {
-    ui.InvokeOnUi(() =>
-    {
-        // update WPF control
-    });
+  "pclCoreVersion": "2026.07.1"
 }
 ```
 
-JS 插件使用：
+BaseVersion 严格为三个数字段：
 
-```javascript
-ctx.ui.run(function () {
-  // update UI
-});
+```text
+yyyy.MM.patch
 ```
 
-## 后台任务
+启动器内部维护 `MinimumSupportedPclCoreVersion` 和当前 `BaseVersion`。插件作者不要声明最低版本或独立 Mixin API 版本。
 
-长时间任务应监听取消令牌：
+| 判断 | 状态 | 行为 |
+| --- | --- | --- |
+| 小于内部最低支持版本 | Core 版本过旧 | 禁止安装或启用 |
+| 位于支持范围内 | 兼容 | 直接继续 |
+| 大于当前启动器版本 | 使用未来 Core 版本 | 警告并要求用户明确确认 |
+| 缺失或格式错误 | 未知 | 警告并要求用户明确确认 |
 
-```csharp
-private CancellationTokenSource? _cts;
+版本比较按年、月、小版本的数值进行，不是字符串比较。启动器没有 VersionCode、UpstreamVersion、suffix 或独立 PCL.Mixin 版本。
 
-public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
-{
-    _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.HostStopping);
-    _ = Task.Run(() => BackgroundLoopAsync(_cts.Token), _cts.Token);
-    return Task.CompletedTask;
-}
+## 当前实现边界
 
-public override Task UnloadAsync(CancellationToken cancellationToken = default)
-{
-    _cts?.Cancel();
-    _cts?.Dispose();
-    _cts = null;
-    return Task.CompletedTask;
-}
-```
+以下限制应在设计阶段考虑：
+
+- 不支持插件运行时热卸载或热重载。
+- 不支持对开放泛型方法应用 Mixin。
+- 不支持对 ref-return 方法应用边界 Mixin。
+- `[Local]` 不能在 HEAD 捕获尚未建立的局部变量。
+- Accessor 接口暂不支持泛型接口方法。
+- 指令级定位依赖编译后的 IL，目标版本变化可能要求更新 Ordinal、Slice 或描述符。
+- 直接修改主程序私有类型没有跨版本稳定保证；`pclCoreVersion` 只表示编译基线，不替代版本测试。
+
+## 安全清单
+
+- 只从可信来源安装插件。
+- 对每个发布包计算并校验 SHA-256。
+- 不在插件中下载并执行未经校验的二进制。
+- 不把用户令牌、账户数据或启动参数写入日志。
+- UI 和文件操作失败时保留启动器可恢复路径。
+- 对网络、文件、进程和脚本 Bridge 采用最小权限与明确超时。
+- 在 x64 和 ARM64 上分别测试包含原生依赖的包。
+- 为 required 失败、optional 失败、目标漂移和更新回滚建立自动化测试。

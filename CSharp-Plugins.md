@@ -1,198 +1,137 @@
-# C# DLL 插件
+# C# 与 PCL.Core 引用
 
-C# DLL 插件适合长期维护、需要 WPF UI、需要调用 .NET 库或实现复杂逻辑的插件。当前公开 SDK 契约位于 `PCL.Plugin.Abstractions`，NuGet 包 ID 为 `PlainCraftLauncher.Plugin.Abstractions`。
+当前插件只有 C#/.NET 程序集入口。入口不是某个实现接口的类，而是程序集中的 `[Mixin]` 类型集合。
 
-## SDK 包
-
-插件项目引用 SDK 包：
-
-```xml
-<PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.2.1" ExcludeAssets="runtime" />
-```
-
-包地址：<https://www.nuget.org/packages/PlainCraftLauncher.Plugin.Abstractions/>
-
-注意：包 ID 是 `PlainCraftLauncher.Plugin.Abstractions`，代码中使用的命名空间仍是：
-
-```csharp
-using PCL.Plugin.Abstractions;
-```
-
-如果 SDK 包尚未发布到 NuGet，可在本地开发时引用源码仓库中的 `PCL.Plugin.Abstractions.csproj`。
-
-## 项目文件
-
-推荐项目文件：
+## 项目要求
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
-    <UseWPF>true</UseWPF>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <OutputType>Library</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Example.Plugin</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="PlainCraftLauncher.Plugin.Abstractions" Version="1.2.1" ExcludeAssets="runtime" />
+    <Reference Include="PCL.Core">
+      <HintPath>$(PclCorePath)</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 </Project>
 ```
 
-`ExcludeAssets="runtime"` 的目的，是避免插件输出目录携带 SDK 程序集。宿主会提供同一份 `PCL.Plugin.Abstractions.dll`，插件应复用宿主加载的契约程序集。
+构建时传入明确路径：
 
-## 入口类
+```powershell
+dotnet build -c Release -p:PclCorePath=C:\PCL-Nex\PCL.Core.dll
+```
 
-插件入口必须实现 `IPclPlugin`：
+建议把 `PclCorePath` 作为 CI 参数，不要把某台开发机的绝对路径提交到公共项目。
+
+## 目标类型
+
+可直接引用目标类型时使用 `Type`：
 
 ```csharp
-public interface IPclPlugin
+[Mixin(typeof(MyPublicTarget))]
+internal static class MyTargetMixin
 {
-    Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default);
-    Task UnloadAsync(CancellationToken cancellationToken = default);
 }
 ```
 
-一个插件程序集应有且仅有一个入口类型使用 `[Plugin]` 标注。入口类型必须是 public，并提供公共无参构造函数。
-
-推荐继承 `PclPluginBase`，它会保存 `Context`，并创建以插件名为 category 的 `Log`：
+目标是启动器内部类型或其他插件类型时使用完整名称：
 
 ```csharp
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows.Controls;
-using PCL.Plugin.Abstractions;
-
-namespace Example.Tools;
-
-[Plugin(
-    id: "com.example.tools",
-    name: "Example Tools",
-    version: "1.0.0.0",
-    Author = "Example",
-    Description = "Adds a tool page.",
-    MinApiVersion = "1.2.1.0",
-    Capabilities = PluginCapabilities.ContributeTools,
-    LoadTiming = PluginLoadTiming.WindowCreated)]
-public sealed class ExampleToolsPlugin : PclPluginBase
+[Mixin("PCL.FormMain", Priority = 1200)]
+internal static class FormMainMixin
 {
-    private IDisposable? _toolsPanel;
-
-    public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
-    {
-        base.LoadAsync(context, cancellationToken);
-
-        var ui = context.Host.Ui ?? throw new InvalidOperationException("UI API is unavailable.");
-        _toolsPanel = ui.ContributeToolsPanel(new ToolsPanelDescriptor
-        {
-            Id = "example-tools",
-            Title = "Example Tools",
-            Group = "Plugins",
-            Icon = "lucide/wrench",
-            Order = 100,
-            Factory = () => new TextBlock { Text = "Hello from C# plugin." }
-        });
-
-        return Task.CompletedTask;
-    }
-
-    public override Task UnloadAsync(CancellationToken cancellationToken = default)
-    {
-        _toolsPanel?.Dispose();
-        _toolsPanel = null;
-        return Task.CompletedTask;
-    }
 }
 ```
 
-## `plugin.json` 与 `[Plugin]`
-
-C# 插件包仍需要 `plugin.json`：
-
-```json
-{
-  "id": "com.example.tools",
-  "name": "Example Tools",
-  "version": "1.0.0.0",
-  "author": "Example",
-  "runtime": "dotnet",
-  "entryAssembly": "Example.Tools.dll",
-  "minApiVersion": "1.2.1.0",
-  "capabilities": ["ContributeTools"]
-}
-```
-
-`plugin.json` 用于安装校验、启用列表展示和定位入口 DLL。真正加载 C# 入口时，加载器会扫描 DLL 中带 `[Plugin]` 的 `IPclPlugin` 类型，并使用该 attribute 生成运行时清单。因此两处的 `id`、`name`、`version`、`capabilities` 应保持一致。
-
-## 生命周期
-
-`LoadAsync`：
-
-- 读取配置。
-- 注册 UI、URI、事件订阅或扩展点贡献。
-- 启动轻量后台任务。
-- 不要长时间同步阻塞；加载器最多等待 30 秒。
-
-`UnloadAsync`：
-
-- 释放所有 `IDisposable` 注册项。
-- 取消事件订阅。
-- 停止后台任务。
-- 关闭文件句柄、本地进程或网络连接。
-
-卸载逻辑应允许字段为空、允许重复调用，也要能处理 `LoadAsync` 只执行了一半就失败的状态。
-
-## 获取上下文
-
-`IPluginContext` 提供：
-
-| 属性 | 说明 |
-| --- | --- |
-| `Manifest` | 当前插件运行时清单 |
-| `DataDirectory` | 插件专属数据目录，已创建，可直接读写 |
-| `Host` | 宿主 API 门面 |
-| `HostStopping` | 宿主关闭或插件卸载取消令牌 |
-
-示例：
+`Optional = true` 表示该 Mixin 类型找不到目标或应用失败时记录警告并继续其他 Mixin：
 
 ```csharp
-var logger = context.Host.Core.GetLogger("main");
-logger.Info($"Data directory: {context.DataDirectory}");
-
-var enabled = context.Host.Config.GetBool("enabled", true);
-context.Host.Config.Set("enabled", enabled);
+[Mixin("Optional.Plugin.Type", Optional = true)]
+internal static class OptionalIntegrationMixin
+{
+}
 ```
 
-## 常见注册项管理
+## 目标方法
 
-多个注册项可以集中保存：
+操作 Attribute 的第一个参数是目标方法。只有一个同名重载时可只写名称：
 
 ```csharp
-private readonly List<IDisposable> _registrations = [];
-
-public override Task LoadAsync(IPluginContext context, CancellationToken cancellationToken = default)
+[Inject("Run", At = MixinAt.Head)]
+private static void BeforeRun()
 {
-    var events = context.Host.Events.Subscribe<MyEvent>("pcl:plugin:example", OnEventAsync);
-    _registrations.Add(events);
-    return Task.CompletedTask;
-}
-
-public override Task UnloadAsync(CancellationToken cancellationToken = default)
-{
-    for (var i = _registrations.Count - 1; i >= 0; i--)
-        _registrations[i].Dispose();
-
-    _registrations.Clear();
-    return Task.CompletedTask;
 }
 ```
 
-## 不建议做的事
+存在重载时，使用描述符或 `ArgumentTypes`：
 
-- 不要直接引用启动器内部项目。
-- 不要把 `PCL.Plugin.Abstractions.dll` 放进插件包。
-- 不要在 `LoadAsync` 中执行长时间同步阻塞。
-- 不要在非 UI 线程直接操作 WPF 控件；使用 `context.Host.Ui.InvokeOnUi(...)`。
-- 不要把插件运行数据写到启动器程序目录或插件安装目录；使用 `context.DataDirectory`。
+```csharp
+[Inject("Run(System.Int32,System.String)", At = MixinAt.Return)]
+private static void AfterRun(CallbackInfo<int> callback)
+{
+}
+```
+
+```csharp
+[Inject("Run", ArgumentTypes = [typeof(int), typeof(string)], At = MixinAt.Return)]
+private static void AfterRun(CallbackInfo<int> callback)
+{
+}
+```
+
+构造函数使用 `.ctor`。开放泛型目标和 ref-return 边界注入当前不受支持。
+
+## 处理器参数绑定
+
+推荐显式标注参数来源：
+
+```csharp
+[Inject("Compute", At = MixinAt.Return, Cancellable = true)]
+private static void AfterCompute(
+    [This] object instance,
+    [Arg(0)] int input,
+    [Return] ref int result,
+    MethodBase target,
+    CallbackInfo<int> callback)
+{
+    if (input == 0)
+        callback.SetReturnValue(42);
+}
+```
+
+支持的绑定包括：
+
+- `[This]`：目标实例。
+- `[Arg(index)]`：目标方法参数；`ref` 参数会尝试写回。
+- `[Local(index)]`：目标局部变量，需要同时设置 `LocalCapture.FailSoft` 或 `FailHard`。
+- `[Return]`：当前返回值。
+- `CallbackInfo` / `CallbackInfo<T>`：取消方法或修改返回值。
+- `MethodBase` / `MethodInfo`：当前目标方法。
+- `object[]`：目标参数数组。
+
+未标注参数还会尝试按目标参数名或实例类型绑定，但公共插件应优先使用显式标记，避免目标重构后产生歧义。
+
+## 静态与实例 Mixin
+
+处理器可以是静态方法，也可以是实例方法。实例 Mixin 需要可由运行时创建的无参构造函数；运行时按目标实例维护 Mixin 实例。仅在确实需要 Shadow 字段或实例状态时使用实例 Mixin。
+
+## 修改 UI
+
+插件可以在 Mixin 处理器中创建 WPF 控件、替换页面或修改启动器现有控件。处理器应在合适的目标方法和 UI 线程阶段操作真实对象。
+
+需要注意：
+
+- 在窗口构造前访问控件通常过早。
+- 修改页面字段时应保持启动器后续代码期望的类型，或在原导航逻辑执行前恢复原对象。
+- 事件处理器、计时器和资源由插件自己管理。
+- 启用或禁用插件后应重启启动器。
+
+完整 Attribute 和注入点见 [Mixin API 参考](Mixin-Reference) 与 [注入点与修改操作](Extension-Points)。
