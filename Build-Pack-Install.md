@@ -91,13 +91,15 @@ Get-FileHash -LiteralPath $artifact -Algorithm SHA256
 (Get-FileHash .\artifacts\example.plugin-1.0.0-anycpu.pclx -Algorithm SHA256).Hash
 ```
 
-把完整 64 位结果写进对应平台的 `downloads`：
+把完整 64 位结果写进对应系统和架构的 `downloads`：
 
 ```json
 {
-  "anycpu": {
-    "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.0.0/example.plugin-1.0.0-anycpu.pclx",
-    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  "linux": {
+    "arm64": {
+      "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.0.0/example.plugin-1.0.0-linux-arm64.pclx",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
   }
 }
 ```
@@ -117,14 +119,15 @@ Manifest 中的 URL 必须是完整地址，客户端不会根据资产名称猜
 
 ## 平台包
 
-如果插件及其依赖完全 AnyCPU，可以只发布 `anycpu`。包含原生 DLL 或特定架构组件时，分别发布：
+如果插件及其依赖完全不区分操作系统和 CPU，可以保留旧版顶层 `anycpu`。只是不区分 CPU、但使用了系统 API 的包，应放在对应系统组的 `anycpu`。包含原生库或特定架构组件时分别发布，例如：
 
 ```text
-example.plugin-1.0.0-amd64.pclx
-example.plugin-1.0.0-arm64.pclx
+example.plugin-1.0.0-windows-amd64.pclx
+example.plugin-1.0.0-linux-arm64.pclx
+example.plugin-1.0.0-macos-arm64.pclx
 ```
 
-不要把 x64 原生文件放进 `anycpu` 包。
+不要把 x64 原生文件放进 `anycpu` 包，也不要把某一系统的原生库放进旧版顶层 `anycpu`。系统组、RID 和完整发布矩阵见[跨平台插件](Cross-Platform-Plugins)。
 
 ## 本地安装
 
@@ -145,7 +148,7 @@ example.plugin-1.0.0-arm64.pclx
 - 错误 SHA-256 被拒绝。
 - 新包安装失败时已安装版本仍可用。
 - Manifest 顶层依赖和版本覆盖依赖都能匹配包内 `plugin.json`。
-- x64、ARM64 和 AnyCPU 选择符合预期。
+- Windows、Linux、macOS 上的 AMD64、ARM64 和组内 AnyCPU 选择符合预期。
 - 修改插件启用状态后重启能正确加载或跳过。
 
 当前不支持在同一进程中替换已加载 DLL 或撤销第三方插件。安装、更新、启用和禁用后应重启启动器。

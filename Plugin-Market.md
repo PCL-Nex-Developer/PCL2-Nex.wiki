@@ -131,13 +131,27 @@ GitHub Topic 仓库根目录和直接 Manifest 源都使用同一结构：
       "version": "1.2.0",
       "pclCoreVersion": "2026.07.1",
       "downloads": {
-        "amd64": {
-          "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.2.0/example-plugin-amd64.pclx",
-          "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "windows": {
+          "amd64": {
+            "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.2.0/example-plugin-windows-amd64.pclx",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          },
+          "arm64": {
+            "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.2.0/example-plugin-windows-arm64.pclx",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
         },
-        "arm64": {
-          "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.2.0/example-plugin-arm64.pclx",
-          "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "linux": {
+          "anycpu": {
+            "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.2.0/example-plugin-linux-anycpu.pclx",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
+        },
+        "macos": {
+          "arm64": {
+            "packageUrl": "https://github.com/example/example-plugin/releases/download/v1.2.0/example-plugin-macos-arm64.pclx",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
         }
       },
       "releaseNotes": "https://github.com/example/example-plugin/releases/tag/v1.2.0"
@@ -160,20 +174,23 @@ GitHub Topic 仓库根目录和直接 Manifest 源都使用同一结构：
 
 ## 平台选择
 
-可用键：
+顶层系统键：
 
 ```text
-amd64
-arm64
-anycpu
+windows
+linux
+macos
 ```
 
-选择顺序：
+每个系统组内可用 `amd64`、`arm64`、`anycpu`。选择顺序：
 
-- x64 启动器优先 `amd64`，缺失时使用 `anycpu`。
-- ARM64 启动器优先 `arm64`，缺失时使用 `anycpu`。
+- 客户端先选当前系统组，再按 CPU 精确选择 `amd64` 或 `arm64`，缺失时使用该组的 `anycpu`。
+- 当前系统组存在但没有匹配 CPU 时，不会跨系统或回退旧键。
+- 当前系统组完全缺失时，才按相同 CPU 规则读取旧版顶层 `amd64`、`arm64`、`anycpu`。
 - 没有匹配平台且没有 `anycpu` 时显示平台不兼容。
 - ARM64 不会安装 `amd64` 包，反之亦然。
+
+旧版顶层 CPU 键继续有效，适合真正不区分操作系统的托管插件。新插件包含平台 API 或原生库时应使用系统分组。完整规范见[跨平台插件](Cross-Platform-Plugins)。
 
 ## 分组、Tag 与 Logo
 

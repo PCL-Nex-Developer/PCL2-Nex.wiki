@@ -6,6 +6,7 @@
 - [注入点与修改操作](Extension-Points)
 - [Manifest、依赖与 Logo](Manifest-Dependencies-Logo)
 - [插件市场与发布清单](Plugin-Market)
+- [跨平台插件](Cross-Platform-Plugins)
 - [构建、打包与安装](Build-Pack-Install)
 - [调试、安全与兼容性](Debugging-Security-Compatibility)
 - [URI Scheme](URI-Scheme)
